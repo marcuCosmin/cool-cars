@@ -17,8 +17,8 @@
     &nbsp;.env.production (in case you want to preview the production build)
 
 - **Populate the env files with the following env vars:**\
-    &nbsp;NEXT_PUBLIC_API_URL (The url for the contact form api)\
-    &nbsp;NEXT_PUBLIC_EMAIL (The email to which the contact form content should be sent to)\
+    &nbsp;RESEND_API_KEY (The Resend API key used to send the contact form emails)\
+    &nbsp;CONTACT_FORM_RECIPIENT (The email address the contact form messages are sent to)\
 
 - **Install dependencies:**\
     &nbsp;npm i

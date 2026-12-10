@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 
 import { Send, Whatsapp } from "react-bootstrap-icons"
@@ -16,9 +17,11 @@ import { whatsAppNumberValue } from "@/globals/globals.const"
 
 import { ContactFormField } from "./ContactFormField"
 
-import { sendEmail } from "./ContactForm.utils"
+import { sendContactEmail } from "./ContactForm.utils"
 
-import type { Inputs } from "./ContactForm.models"
+import { contactFormRules } from "./ContactForm.const"
+
+import type { ContactInputs } from "./ContactForm.models"
 
 const rootErrorId = "contact-form-error"
 
@@ -39,7 +42,9 @@ export const ContactForm = ({
     formState: { errors, isSubmitting },
     setError,
     reset,
-  } = useForm<Inputs>()
+  } = useForm<ContactInputs>({ defaultValues: { website: "" } })
+
+  const [successMessage, setSuccessMessage] = useState<string>()
 
   const formClassName = mergeClassNames(
     `relative flex flex-col gap-5 w-full max-w-md md:max-w-xl ${containerClassName}`
@@ -47,23 +52,22 @@ export const ContactForm = ({
   const footerButtonsClassName =
     "flex items-center justify-center text-sm md:text-base bg-primary gap-2.5 px-2.5 md:px-5 hover:text-black hover:bg-white"
 
-  const onSubmit: SubmitHandler<Inputs> = async values => {
-    try {
-      const error = await sendEmail(values)
+  const clearSuccessMessage = () => setSuccessMessage("")
 
-      if (error) {
-        setError("root", { type: "server", message: error })
+  const onSubmit: SubmitHandler<ContactInputs> = async values => {
+    try {
+      const { isSuccess, message } = await sendContactEmail(values)
+
+      if (!isSuccess) {
+        setError("root", { type: "server", message })
         return
       }
 
       reset()
-    } catch (error) {
-      if (error instanceof Error) {
-        setError("root", { type: "server", message: error.message })
-
-        return
-      }
-
+      setSuccessMessage(message)
+    } catch {
+      // Network failure or a reply that didn't come from our route (e.g. an
+      // nginx error page): don't show the technical error to the visitor.
       setError("root", {
         type: "server",
         message: "An unexpected error occurred. Please try again later.",
@@ -77,7 +81,8 @@ export const ContactForm = ({
       aria-labelledby=""
       aria-describedby={rootErrorId}
       className={formClassName}
-      onSubmit={handleSubmit(onSubmit)}
+      onChange={clearSuccessMessage}
+      onSubmit={handleSubmit(onSubmit, clearSuccessMessage)}
     >
       <h3 className="mb-5 text-4xl">{title}</h3>
 
@@ -86,12 +91,12 @@ export const ContactForm = ({
       {isSubmitting && <Loader />}
 
       <ContactFormField
-        {...register("name", { required: true, maxLength: 30 })}
+        {...register("name", { required: true, ...contactFormRules.name })}
         type="text"
         label="Name"
         error={
           errors.name
-            ? "Name is required and must be less than 30 characters"
+            ? `Name is required and must be less than ${contactFormRules.name.maxLength} characters`
             : undefined
         }
       />
@@ -104,7 +109,7 @@ export const ContactForm = ({
         error={errors.email ? "Invalid email address" : undefined}
       />
       <ContactFormField
-        {...register("phone", { required: true, pattern: /^07\d{9}$/ })}
+        {...register("phone", { required: true, ...contactFormRules.phone })}
         type="number"
         label="Phone number"
         error={errors.phone ? "Invalid phone number" : undefined}
@@ -112,7 +117,7 @@ export const ContactForm = ({
       <ContactFormField
         {...register("carRegNumber", {
           required: true,
-          pattern: /^[A-Za-z]{2}\d{2}\s?[A-Za-z]{3}$/,
+          ...contactFormRules.carRegNumber,
         })}
         className="uppercase"
         type="text"
@@ -122,14 +127,17 @@ export const ContactForm = ({
         }
       />
       <ContactFormField
-        {...register("message", { required: true, minLength: 20 })}
+        {...register("message", {
+          required: true,
+          ...contactFormRules.message,
+        })}
         rows={6}
         type="textarea"
         label="Message"
         placeholder="How can we help you? Feel free to get in touch!"
         error={
           errors.message
-            ? "Message is required and must be longer than 20 characters"
+            ? `Message is required and must be between ${contactFormRules.message.minLength} and ${contactFormRules.message.maxLength} characters`
             : undefined
         }
       />
@@ -140,6 +148,20 @@ export const ContactForm = ({
         error={errors.agreement ? "This field is required" : undefined}
       />
 
+      {/* Honeypot: off-screen and skipped by keyboard and screen readers, so
+          only bots fill it. The server rejects the message if it isn't empty. */}
+      <div
+        aria-hidden="true"
+        className="absolute -left-[9999px]"
+      >
+        <input
+          {...register("website")}
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+        />
+      </div>
+
       {errors.root && (
         <span
           id={rootErrorId}
@@ -147,6 +169,15 @@ export const ContactForm = ({
           aria-live="assertive"
         >
           {errors.root.message}
+        </span>
+      )}
+
+      {successMessage && (
+        <span
+          className="text-primary text-sm"
+          role="status"
+        >
+          {successMessage}
         </span>
       )}
 
